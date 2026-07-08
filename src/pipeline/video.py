@@ -13,8 +13,8 @@ from src.utils.fonts import get_cjk_font
 def _build_clip(rec, resolution, duration, transition, transition_duration, burn_subtitle, font_size):
     img = ImageClip(rec["path"]).resized(resolution).with_duration(duration)
     clip = img
-    if burn_subtitle and rec.get("caption"):
-        font = get_cjk_font()
+    font = get_cjk_font()
+    if burn_subtitle and rec.get("caption") and font:
         txt = (
             TextClip(
                 text=rec["caption"],
