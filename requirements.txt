@@ -1,0 +1,24 @@
+# 本地照片智能管家 —— 依赖清单
+# 安装请用项目所用解释器显式安装，例如：
+#   python3.11 -m pip install -r requirements.txt
+# （注意：不要用 sudo pip3，它可能装到系统另一个 Python 上）
+
+# Web 框架
+fastapi
+uvicorn
+python-multipart        # 处理文件上传
+
+# 理解与分类（均随 transformers 提供）
+transformers
+torch                   # CPU 版即可（本机无 GPU）
+qwen-vl-utils           # Qwen2-VL 视觉预处理
+
+# 图像与视频
+pillow
+opencv-python
+moviepy
+imageio-ffmpeg
+numpy
+
+# 可选：需要云端 AI 动态视频时再装对应 SDK（如 openai / runwayml）
+# 说明：cnclip / streamlit 已不再需要

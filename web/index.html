@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>照片智能管家</title>
+<style>
+  :root { --bg:#0f1419; --card:#1a2230; --accent:#4f8cff; --accent2:#36c98e; --text:#e6edf3; --muted:#8b97a7; --border:#263041; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:14px 22px; background:linear-gradient(90deg,#16202e,#0f1419); border-bottom:1px solid var(--border); display:flex; align-items:center; gap:10px;}
+  header h1 { font-size:18px; margin:0; }
+  header .sub { color:var(--muted); font-size:12px; }
+  nav { display:flex; gap:6px; padding:10px 22px; border-bottom:1px solid var(--border); flex-wrap:wrap;}
+  nav button { background:var(--card); color:var(--text); border:1px solid var(--border); padding:8px 16px; border-radius:8px; cursor:pointer; font-size:14px;}
+  nav button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  main { padding:18px 22px; max-width:1200px; margin:0 auto; }
+  .panel { display:none; }
+  .panel.active { display:block; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:14px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px; }
+  label { font-size:13px; color:var(--muted); display:block; margin-bottom:4px; }
+  input[type=text], input[type=number], select, textarea { background:#0e1620; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:14px; width:100%; }
+  button.primary { background:var(--accent); color:#fff; border:none; padding:9px 18px; border-radius:8px; cursor:pointer; font-size:14px; }
+  button.ghost { background:transparent; color:var(--text); border:1px solid var(--border); padding:9px 18px; border-radius:8px; cursor:pointer; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:14px; }
+  .photo { background:var(--card); border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+  .photo img { width:100%; height:180px; object-fit:cover; display:block; background:#000; }
+  .photo .meta { padding:10px; }
+  .badge { display:inline-block; background:var(--accent2); color:#06281c; font-size:12px; padding:2px 8px; border-radius:20px; margin-bottom:6px;}
+  .cap { font-size:13px; line-height:1.4; min-height:36px; }
+  .tags { margin-top:6px; }
+  .tag { display:inline-block; background:#22304a; color:#bcd2ff; font-size:11px; padding:2px 7px; border-radius:6px; margin:2px 3px 0 0;}
+  .progress { height:10px; background:#0e1620; border-radius:6px; overflow:hidden; margin:10px 0; }
+  .progress > div { height:100%; width:0; background:var(--accent); transition:width .3s; }
+  .muted { color:var(--muted); font-size:13px; }
+  .drop { border:2px dashed var(--border); border-radius:10px; padding:18px; text-align:center; color:var(--muted); cursor:pointer; }
+  .drop.hover { border-color:var(--accent); color:var(--text); }
+  video { width:100%; border-radius:10px; background:#000; margin-top:10px; }
+  .sel-check { position:absolute; top:8px; left:8px; }
+  .photo { position:relative; }
+  .pill { font-size:12px; color:var(--muted); }
+  a.dl { color:var(--accent); }
+  hr { border:none; border-top:1px solid var(--border); margin:16px 0;}
+</style>
+</head>
+<body>
+<header>
+  <h1>📷 照片智能管家</h1>
+  <span class="sub">本地分类 · 打标签 · 一句话描述 · 生成视频（数据不出本机）</span>
+</header>
+<nav>
+  <button id="t0" class="active" onclick="show(0)">📚 图库</button>
+  <button id="t1" onclick="show(1)">🛠️ 批量处理</button>
+  <button id="t2" onclick="show(2)">🎬 生成视频</button>
+</nav>
+<main>
+  <!-- 图库 -->
+  <section id="p0" class="panel active">
+    <div class="row">
+      <div class="card" style="flex:1; min-width:280px;">
+        <label>导入图片（可多选 / 拖拽）</label>
+        <div class="drop" id="drop">点击选择图片，或拖拽到此处</div>
+        <input type="file" id="fileInput" multiple accept="image/*" style="display:none" />
+      </div>
+      <div class="card" style="flex:1; min-width:280px;">
+        <label>扫描本地文件夹路径</label>
+        <div class="row" style="margin:0;">
+          <input type="text" id="folder" placeholder="例如 C:\Photos 或 /home/user/photos" style="flex:1"/>
+          <button class="primary" onclick="scanFolder()">扫描导入</button>
+        </div>
+      </div>
+    </div>
+    <div class="row">
+      <div><label>按类别筛选</label><select id="fCat"><option value="">全部</option></select></div>
+      <div><label>按标签筛选</label><select id="fTag"><option value="">全部</option></select></div>
+      <div style="align-self:center"><button class="ghost" onclick="loadLibrary()">刷新</button></div>
+      <div class="pill" id="libCount" style="align-self:center"></div>
+    </div>
+    <div id="gallery" class="grid"></div>
+  </section>
+
+  <!-- 批量处理 -->
+  <section id="p1" class="panel">
+    <div class="card" style="max-width:640px;">
+      <label>分类类别（每行一个）</label>
+      <textarea id="cats" rows="7"></textarea>
+      <hr/>
+      <div id="unprocInfo" class="muted"></div>
+      <div class="progress" style="display:none" id="procBar"><div></div></div>
+      <div id="procMsg" class="muted"></div>
+      <div style="margin-top:10px; display:flex; gap:10px;">
+        <button class="primary" onclick="startProcess()">🚀 开始处理</button>
+        <button class="ghost" onclick="loadLibrary(); show(0)">去图库查看</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 视频生成 -->
+  <section id="p2" class="panel">
+    <div class="muted" id="vidHint"></div>
+    <div id="vidGallery" class="grid" style="margin:12px 0;"></div>
+    <div class="card" style="max-width:720px;">
+      <div class="row">
+        <div><label>每张时长(秒)</label><input type="number" id="vDur" value="3" min="1" max="10" step="0.5" style="width:90px"/></div>
+        <div><label>转场</label>
+          <select id="vTrans"><option value="crossfade">淡入淡出</option><option value="fade">渐隐</option><option value="none">无</option></select>
+        </div>
+        <div><label>转场时长(秒)</label><input type="number" id="vTd" value="0.8" min="0" max="2" step="0.1" style="width:90px"/></div>
+      </div>
+      <div class="row">
+        <div><label><input type="checkbox" id="vSub" checked/> 烧入字幕</label></div>
+        <div><label>背景音乐(mp3，可选)</label><input type="file" id="vBgm" accept="audio/*"/></div>
+        <div><label>音乐音量</label><input type="number" id="vVol" value="0.4" min="0" max="1" step="0.05" style="width:90px"/></div>
+      </div>
+      <div class="row">
+        <div><label><input type="checkbox" id="vDyn"/> AI 动态视频（需云端密钥，无则回退静态）</label></div>
+      </div>
+      <div class="progress" style="display:none" id="vidBar"><div></div></div>
+      <div id="vidMsg" class="muted"></div>
+      <div style="margin-top:10px;">
+        <button class="primary" onclick="generateVideo()">🎞️ 生成视频</button>
+      </div>
+      <div id="vidResult"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const API = (location.protocol === 'file:') ? 'http://127.0.0.1:8000' : '';
+let selected = []; // 视频生成选中的照片 id（按选择顺序）
+
+function show(i){
+  document.querySelectorAll('nav button').forEach((b,idx)=>b.classList.toggle('active', idx===i));
+  document.querySelectorAll('.panel').forEach((p,idx)=>p.classList.toggle('active', idx===i));
+  if(i===1) refreshProcessTab();
+  if(i===2) refreshVideoTab();
+}
+async function api(path, opts){ const r = await fetch(API+path, opts); return r.json(); }
+
+/* ---------- 图库 ---------- */
+async function loadLibrary(){
+  const cat = document.getElementById('fCat').value;
+  const tag = document.getElementById('fTag').value;
+  let q = '/api/photos?';
+  if(cat) q += 'category='+encodeURIComponent(cat)+'&';
+  if(tag) q += 'tag='+encodeURIComponent(tag)+'&';
+  const data = await api(q);
+  const gallery = document.getElementById('gallery');
+  gallery.innerHTML = '';
+  document.getElementById('libCount').textContent = '共 '+data.photos.length+' 张';
+  data.photos.forEach(p=>{
+    const el = document.createElement('div'); el.className='photo';
+    const tags = (p.tags||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('');
+    el.innerHTML = `<img src="${API}/api/thumb/${p.id}" onerror="this.style.display='none'"/>
+      <div class="meta">
+        <span class="badge">${esc(p.category||'未分类')}</span>
+        <div class="cap">${esc(p.caption||'')}</div>
+        <div class="tags">${tags}</div>
+        <button class="ghost" style="margin-top:8px;padding:4px 10px;font-size:12px" onclick="delPhoto(${p.id})">删除</button>
+      </div>`;
+    gallery.appendChild(el);
+  });
+  if(data.photos.length===0) gallery.innerHTML = '<p class="muted">还没有照片，请先导入。</p>';
+}
+async function loadFilters(){
+  const c = await api('/api/categories');
+  const t = await api('/api/tags');
+  const fc = document.getElementById('fCat'); const ft = document.getElementById('fTag');
+  c.categories.forEach(([name,n])=>{ const o=document.createElement('option'); o.value=name; o.textContent=name+' ('+n+')'; fc.appendChild(o); });
+  t.tags.forEach(([name,n])=>{ const o=document.createElement('option'); o.value=name; o.textContent=name+' ('+n+')'; ft.appendChild(o); });
+}
+async function delPhoto(id){
+  if(!confirm('确定删除这张照片记录？')) return;
+  await api('/api/photo/'+id, {method:'DELETE'});
+  loadLibrary(); loadFilters();
+}
+async function scanFolder(){
+  const f = document.getElementById('folder').value.trim();
+  if(!f) return alert('请输入文件夹路径');
+  const r = await api('/api/scan', {method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'folder='+encodeURIComponent(f)});
+  alert('扫描 '+r.scanned+' 张，新增导入 '+r.added+' 张');
+  loadLibrary(); loadFilters();
+}
+// 上传
+const drop = document.getElementById('drop'); const fileInput = document.getElementById('fileInput');
+drop.onclick = ()=>fileInput.click();
+fileInput.onchange = ()=>uploadFiles(fileInput.files);
+['dragover','dragenter'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('hover');}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('hover');}));
+drop.addEventListener('drop', ev=>{ if(ev.dataTransfer.files) uploadFiles(ev.dataTransfer.files); });
+async function uploadFiles(files){
+  const fd = new FormData();
+  for(const f of files) fd.append('files', f);
+  const r = await api('/api/upload', {method:'POST', body:fd});
+  alert('已导入 '+r.added+' / '+r.total+' 张');
+  loadLibrary(); loadFilters();
+}
+
+/* ---------- 批量处理 ---------- */
+async function refreshProcessTab(){
+  const r = await api('/api/photos?processed=0');
+  document.getElementById('unprocInfo').textContent = '待处理照片：'+r.photos.length+' 张';
+  if(!document.getElementById('cats').value){
+    const def = ['人物','风景','美食','宠物','建筑','植物','动物','文档','运动','夜景','其他'];
+    document.getElementById('cats').value = def.join('\n');
+  }
+  pollTask('procBar','procMsg');
+}
+async function startProcess(){
+  const cats = document.getElementById('cats').value;
+  const fd = new FormData(); fd.append('categories', cats);
+  const r = await api('/api/process', {method:'POST', body:fd});
+  if(r.started===false){ alert(r.message); return; }
+  pollTask('procBar','procMsg');
+}
+
+/* ---------- 视频生成 ---------- */
+async function refreshVideoTab(){
+  const r = await api('/api/photos?processed=1');
+  const g = document.getElementById('vidGallery'); g.innerHTML='';
+  document.getElementById('vidHint').textContent = '已处理照片 '+r.photos.length+' 张，勾选要合成视频的照片（按勾选顺序）：';
+  if(r.photos.length===0){ g.innerHTML='<p class="muted">请先在「批量处理」中处理照片。</p>'; return; }
+  r.photos.forEach(p=>{
+    const el=document.createElement('div'); el.className='photo';
+    el.innerHTML = `<input type="checkbox" class="sel-check" onchange="toggleSel(${p.id}, this.checked)"/>
+      <img src="${API}/api/thumb/${p.id}" onerror="this.style.display='none'"/>
+      <div class="meta"><span class="badge">${esc(p.category||'')}</span><div class="cap">${esc(p.caption||'')}</div></div>`;
+    g.appendChild(el);
+  });
+}
+function toggleSel(id, on){
+  if(on){ if(!selected.includes(id)) selected.push(id); }
+  else { selected = selected.filter(x=>x!==id); }
+}
+async function generateVideo(){
+  if(selected.length===0) return alert('请至少选择一张照片');
+  // 把选中的 id 转为 path，保持顺序
+  const r = await api('/api/photos?processed=1');
+  const byId = {}; r.photos.forEach(p=>byId[p.id]=p.path);
+  const paths = selected.filter(id=>byId[id]).map(id=>byId[id]);
+  const params = {
+    duration_per_photo: parseFloat(document.getElementById('vDur').value),
+    transition: document.getElementById('vTrans').value,
+    transition_duration: parseFloat(document.getElementById('vTd').value),
+    burn_subtitle: document.getElementById('vSub').checked,
+    bgm_volume: parseFloat(document.getElementById('vVol').value),
+  };
+  const fd = new FormData();
+  fd.append('paths', JSON.stringify(paths));
+  fd.append('params', JSON.stringify(params));
+  fd.append('dynamic', document.getElementById('vDyn').checked);
+  const bgm = document.getElementById('vBgm').files[0];
+  if(bgm) fd.append('bgm', bgm);
+  const res = await api('/api/generate_video', {method:'POST', body:fd});
+  if(res.started) pollTask('vidBar','vidMsg', ()=>showVideo(res.name));
+}
+function showVideo(name){
+  document.getElementById('vidResult').innerHTML =
+    `<video src="${API}/api/video/${name}" controls></video>
+     <p><a class="dl" href="${API}/api/video/${name}" download>⬇️ 下载视频</a></p>`;
+}
+
+/* ---------- 通用 ---------- */
+function pollTask(barId, msgId, done){
+  const bar = document.getElementById(barId); const msg = document.getElementById(msgId);
+  bar.style.display='block';
+  const iv = setInterval(async ()=>{
+    const t = await api('/api/task');
+    bar.firstElementChild.style.width = Math.round((t.progress||0)*100)+'%';
+    msg.textContent = t.message || (t.error?('错误：'+t.error):'');
+    if(t.status==='done' || t.status==='error'){
+      clearInterval(iv);
+      bar.style.display='none';
+      if(t.status==='done'){ if(done) done(); else { loadLibrary(); loadFilters(); } }
+    }
+  }, 1200);
+}
+function esc(s){ return (s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+loadLibrary(); loadFilters();
+</script>
+</body>
+</html>

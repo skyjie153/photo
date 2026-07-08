@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.codebuddy/
+data/thumbs/
+models_cache/
+output/
+samples/uploads/
+photo_manager.zip
